@@ -1,10 +1,12 @@
 # Astra
 
-Astra ist ein lokal-first persönlicher KI-Agent für Windows. Das Projekt wird als moderne C#/.NET-Anwendung neu aufgebaut und verbindet lokale Sprachmodelle, kontrollierte Tools, persistente Sitzungen, langfristiges Gedächtnis und später optionale Wahrnehmung über Kamera und Sprache.
+Astra ist ein C#/.NET-Projekt für einen lokal betriebenen persönlichen KI-Agenten unter Windows. Geplant sind lokale Sprachmodelle, kontrollierte Tools, persistente Sitzungen, langfristiges Gedächtnis und später optionale Wahrnehmung über Kamera und Sprache.
 
 ## Status
 
 Astra befindet sich in der Architektur- und Bootstrap-Phase. Der frühere Python-Prototyp bleibt im separaten Repository `ASTRA-OS` als Ideenarchiv, Fehlerkatalog und Referenz erhalten. Dieses Repository ist kein 1:1-Port, sondern ein kontrollierter Neuaufbau.
+
+Vorhanden sind der WPF-Anwendungshost mit strukturiertem Logging, die Verträge für Chatereignisse und Providerstatus sowie Application-, Infrastruktur- und Architekturtests. Eine bedienbare Chatoberfläche und die Ollama-Anbindung stehen noch aus.
 
 ## Leitprinzipien
 
@@ -38,18 +40,14 @@ Astra befindet sich in der Architektur- und Bootstrap-Phase. Der frühere Python
 ## Zielarchitektur
 
 ```text
-Astra.Desktop
-    ↓
-Astra.Application
-    ↓
-Astra.Domain
-
-Astra.AgentFramework ─┐
-Astra.Infrastructure ├─ implementieren Application-Interfaces
-Astra.Tools          ┘
+Astra.Desktop (WPF-Startpunkt und Composition Root)
+  ├─ Astra.Presentation → Astra.Application → Astra.Domain
+  ├─ Astra.AgentFramework
+  ├─ Astra.Infrastructure
+  └─ Astra.Tools
 ```
 
-Die Oberfläche kennt weder Ollama noch SQLite noch MCP direkt. Der Agent Loop wird vom Agent Framework betrieben. Astra behält die Kontrolle über Fachlogik, Tool-Berechtigungen, Daten, Lifecycle, Sicherheitsrichtlinien und Providerkonfiguration.
+`Astra.Presentation` referenziert ausschließlich `Astra.Application`. `Astra.Desktop` bindet die konkreten Adapter ein. Der geplante Agent Loop läuft im Microsoft Agent Framework. Astra behält die Kontrolle über Fachlogik, Tool-Berechtigungen, Daten, Lifecycle, Sicherheitsrichtlinien und Providerkonfiguration. Die Aufteilung ist in [ADR-012](docs/adr/0012-separate-presentation-and-composition-root.md) festgehalten.
 
 ## Teststrategie
 
@@ -68,23 +66,20 @@ Tests dürfen nicht geändert werden, nur damit eine Implementierung grün wird.
 - NuGet-Versionen werden zentral über `Directory.Packages.props` verwaltet.
 - Reproduzierbare Build-Ausgaben liegen ausschließlich unter `artifacts/`.
 - Laufzeit- und Nutzerdaten liegen ausschließlich unter `%LOCALAPPDATA%\Astra`.
-- Die erste Veröffentlichung ist ein selbstenthaltener `win-x64`-Ordner, kein Installer und kein Single-File-Build.
+- Für die erste Veröffentlichung ist ein selbstenthaltener `win-x64`-Ordner vorgesehen.
 - Die Skripte unter `scripts/` bilden Restore, Build, Test, Verify und Publish reproduzierbar ab.
+
+Aus dem Repository-Stamm unter Windows mit der SDK-Linie aus [`global.json`](global.json) prüfen.
+
+```powershell
+./scripts/verify.ps1
+```
+
+Das Skript führt Restore mit Lockfiles, Format- und Analyzerprüfung, Release-Build und die Testhosts aus. Der [CI-Workflow](.github/workflows/ci.yml) führt diese Schritte auch auf GitHub aus.
 
 ## Erster Meilenstein
 
-Der erste vollständige Ablauf umfasst:
-
-1. WPF-Anwendung und Generic Host starten.
-2. Ollama-Verfügbarkeit erkennen.
-3. Agent Session laden oder anlegen.
-4. Nachricht an einen einzelnen Astra-Agenten senden.
-5. Optional ein ungefährliches Tool aufrufen.
-6. Antwort streamen und darstellen.
-7. Sitzung und Nachrichten in SQLite persistieren.
-8. Lauf abbrechen und Anwendung sauber herunterfahren.
-
-Noch nicht Bestandteil des ersten Meilensteins sind Kamera, Mikrofon, TTS, freie Shell, Multi-Agent-Orchestrierung und autonome Hintergrundaktivität.
+[ADR-013](docs/adr/0013-first-local-chat.md) beschreibt den ersten geplanten lokalen Chat. Die WPF-Oberfläche soll den Ollama-Status anzeigen, Antworten streamen, einen Lauf abbrechen können und den Gesprächskontext für die laufende Anwendung behalten. SQLite-Persistenz, Gedächtnis, Tools und Freigaben sind für spätere Schritte vorgesehen.
 
 ## Repository-Regelwerk
 
