@@ -6,7 +6,13 @@ Astra ist ein C#/.NET-Projekt für einen lokal betriebenen persönlichen KI-Agen
 
 Astra befindet sich in der Architektur- und Bootstrap-Phase. Der frühere Python-Prototyp bleibt im separaten Repository `ASTRA-OS` als Ideenarchiv, Fehlerkatalog und Referenz erhalten. Dieses Repository ist kein 1:1-Port, sondern ein kontrollierter Neuaufbau.
 
-Vorhanden sind der WPF-Anwendungshost mit strukturiertem Logging, die Verträge für Chatereignisse und Providerstatus sowie Application-, Infrastruktur- und Architekturtests. Eine bedienbare Chatoberfläche und die Ollama-Anbindung stehen noch aus.
+Der erste Meilenstein aus [ADR-013](docs/adr/0013-first-local-chat.md) ist umgesetzt: eine bedienbare WPF-Chatoberfläche, die den Ollama-Status anzeigt, Antworten über das Microsoft Agent Framework von einem lokalen Ollama-Server streamt, einen laufenden Lauf abbrechen kann und den Gesprächskontext behält, solange die Anwendung läuft. Ist Ollama nicht erreichbar oder das Modell nicht installiert, zeigt die Oberfläche eine sichere Meldung mit Fehlercode und Diagnose-ID.
+
+Abgesichert ist das durch Application-Tests (Streaming, Abbruch, ein Lauf gleichzeitig, Fehlerfall), Agent Contract Tests mit einem Fake-`IChatClient` (Reihenfolge, Multi-Turn-Kontext, Cancellation, nicht erreichbarer Dienst, Timeout, unbekannte Fehler), Tests der Ollama-Statusprüfung ohne Netzwerk sowie Architekturtests.
+
+Noch nicht vorhanden: Persistenz der Gespräche (SQLite), Gedächtnis, Tools und Freigaben, Markdown-Darstellung und ViewModel-Tests. Tests gegen ein echtes Ollama-Modell (Evals) gibt es noch nicht; die CI prüft ausschließlich deterministisch.
+
+Standardmäßig verbindet sich Astra mit `http://localhost:11434` und dem Modell `qwen3:4b`. Beides lässt sich über `Astra:Ollama:Endpoint` und `Astra:Ollama:Model` ändern, etwa per Umgebungsvariable `Astra__Ollama__Model`.
 
 ## Leitprinzipien
 
@@ -79,7 +85,7 @@ Das Skript führt Restore mit Lockfiles, Format- und Analyzerprüfung, Release-B
 
 ## Erster Meilenstein
 
-[ADR-013](docs/adr/0013-first-local-chat.md) beschreibt den ersten geplanten lokalen Chat. Die WPF-Oberfläche soll den Ollama-Status anzeigen, Antworten streamen, einen Lauf abbrechen können und den Gesprächskontext für die laufende Anwendung behalten. SQLite-Persistenz, Gedächtnis, Tools und Freigaben sind für spätere Schritte vorgesehen.
+[ADR-013](docs/adr/0013-first-local-chat.md) beschreibt den ersten lokalen Chat als vertikalen Slice von WPF über Application-Verträge und Microsoft Agent Framework bis Ollama. Er ist umgesetzt (siehe Status). SQLite-Persistenz, Gedächtnis, Tools und Freigaben sind für spätere Schritte vorgesehen.
 
 ## Repository-Regelwerk
 
