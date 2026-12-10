@@ -1,6 +1,11 @@
 using System.Windows;
 using System.Windows.Threading;
+using Astra.AgentFramework;
+using Astra.Application.Chat;
 using Astra.Infrastructure.Observability;
+using Astra.Infrastructure.Ollama;
+using Astra.Presentation;
+using Astra.Presentation.Chat;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -28,15 +33,35 @@ public partial class App : System.Windows.Application
 
             var builder = Host.CreateApplicationBuilder(e.Args);
             builder.AddAstraOperationalKernel(runtimePaths, Log.Logger);
+            builder.AddAstraOllama();
+            builder.Services.AddSingleton(TimeProvider.System);
+            builder.Services.AddAstraAgent();
+            builder.Services.AddSingleton<LocalChatSession>();
+            builder.Services.AddSingleton<ChatViewModel>();
+            builder.Services.AddSingleton<MainWindow>();
             host = builder.Build();
             await host.StartAsync().ConfigureAwait(true);
 
             logger = host.Services.GetRequiredService<ILogger<App>>();
             AppLogMessages.ApplicationStarted(logger);
+
+            var mainWindow = host.Services.GetRequiredService<MainWindow>();
+            MainWindow = mainWindow;
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+            mainWindow.Show();
         }
         catch (Exception exception)
         {
             Log.Fatal(exception, "Astra application host failed during startup");
+
+            // Sichere Meldung ohne Exceptiondetails (docs/ERROR-HANDLING.md); die Ursache steht im Log.
+            MessageBox.Show(
+                "Astra konnte nicht gestartet werden."
+                + Environment.NewLine + Environment.NewLine
+                + @"Details stehen im Diagnose-Log unter %LOCALAPPDATA%\Astra\logs.",
+                "Astra",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
             Shutdown(-1);
         }
     }

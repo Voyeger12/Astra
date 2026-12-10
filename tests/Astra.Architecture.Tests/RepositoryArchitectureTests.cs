@@ -26,9 +26,11 @@ public sealed class RepositoryArchitectureTests
             "src/Astra.Infrastructure/Astra.Infrastructure.csproj",
             "src/Astra.Presentation/Astra.Presentation.csproj",
             "src/Astra.Tools/Astra.Tools.csproj",
+            "tests/Astra.AgentFramework.Tests/Astra.AgentFramework.Tests.csproj",
             "tests/Astra.Application.Tests/Astra.Application.Tests.csproj",
             "tests/Astra.Architecture.Tests/Astra.Architecture.Tests.csproj",
-            "tests/Astra.Infrastructure.Tests/Astra.Infrastructure.Tests.csproj"
+            "tests/Astra.Infrastructure.Tests/Astra.Infrastructure.Tests.csproj",
+            "tests/Astra.Presentation.Tests/Astra.Presentation.Tests.csproj"
         };
 
         Assert.Equal(expected.Order(), actual.Order());
@@ -46,9 +48,11 @@ public sealed class RepositoryArchitectureTests
             ["Astra.Tools"] = ["Astra.Application", "Astra.Domain"],
             ["Astra.Presentation"] = ["Astra.Application"],
             ["Astra.Desktop"] = ["Astra.Presentation", "Astra.AgentFramework", "Astra.Infrastructure", "Astra.Tools"],
+            ["Astra.AgentFramework.Tests"] = ["Astra.AgentFramework"],
             ["Astra.Application.Tests"] = ["Astra.Application"],
             ["Astra.Architecture.Tests"] = [],
-            ["Astra.Infrastructure.Tests"] = ["Astra.Infrastructure"]
+            ["Astra.Infrastructure.Tests"] = ["Astra.Infrastructure"],
+            ["Astra.Presentation.Tests"] = ["Astra.Presentation"]
         };
 
         foreach (var project in FindProjects())
@@ -74,10 +78,14 @@ public sealed class RepositoryArchitectureTests
             var document = XDocument.Load(project);
             var target = document.Descendants("TargetFramework").Select(x => x.Value).Single();
             var useWpf = document.Descendants("UseWPF").Select(x => x.Value).SingleOrDefault();
-            var shouldUseWindows = name is "Astra.Desktop" or "Astra.Presentation";
+            var shouldUseWpf = name is "Astra.Desktop" or "Astra.Presentation";
+
+            // Die ViewModel-Tests müssen auf Windows laufen, weil Astra.Presentation eine WPF-Bibliothek ist.
+            // Sie selbst enthalten aber keine WPF-Oberfläche.
+            var shouldUseWindows = shouldUseWpf || name is "Astra.Presentation.Tests";
 
             Assert.Equal(shouldUseWindows, target.EndsWith("-windows", StringComparison.OrdinalIgnoreCase));
-            Assert.Equal(shouldUseWindows, string.Equals(useWpf, "true", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(shouldUseWpf, string.Equals(useWpf, "true", StringComparison.OrdinalIgnoreCase));
         }
     }
 

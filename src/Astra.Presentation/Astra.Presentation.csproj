@@ -6,4 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="../Astra.Application/Astra.Application.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
 </Project>
