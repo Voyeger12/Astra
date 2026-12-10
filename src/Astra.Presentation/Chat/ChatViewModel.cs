@@ -133,7 +133,7 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
                 RunStatusText = statusChanged.Status switch
                 {
                     AstraAgentRunStatus.Connecting => "Verbinde mit dem Modell …",
-                    AstraAgentRunStatus.Generating => "Astra schreibt …",
+                    AstraAgentRunStatus.Generating => "Astra denkt nach und antwortet …",
                     AstraAgentRunStatus.Cancelling => "Wird abgebrochen …",
                     _ => "Bereite vor …"
                 };

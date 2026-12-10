@@ -36,6 +36,38 @@ public sealed class AgentFrameworkAstraAgentContractTests
     }
 
     [Fact]
+    public async Task ReasoningPhaseSwitchesToGeneratingButIsNotShownAsAnswerText()
+    {
+        // Gemessen mit qwen3:4b über OllamaSharp: Das Modell streamt zuerst TextReasoningContent, dann TextContent.
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var chatClient = new FakeChatClient(FakeChatClient.ReasonThenStream("Ich überlege …", "Hallo", "!"));
+        var agent = CreateAgent(chatClient);
+
+        var events = await CollectAsync(agent.RunAsync(NewRequest("Sag Hallo"), cancellationToken), cancellationToken);
+
+        var generatingIndex = events.FindIndex(x => x is AstraAgentStatusChangedEvent { Status: AstraAgentRunStatus.Generating });
+        var firstDeltaIndex = events.FindIndex(x => x is AstraAgentTextDeltaEvent);
+        Assert.InRange(generatingIndex, 0, firstDeltaIndex - 1);
+        Assert.Single(events, x => x is AstraAgentStatusChangedEvent { Status: AstraAgentRunStatus.Generating });
+        Assert.Equal(["Hallo", "!"], events.OfType<AstraAgentTextDeltaEvent>().Select(x => x.Delta));
+        Assert.IsType<AstraAgentCompletedEvent>(events[^1]);
+    }
+
+    [Fact]
+    public async Task ReasoningAloneAlreadyCountsAsGenerating()
+    {
+        // Unterscheidet "Denkphase sichtbar" von "Status erst beim ersten Antworttext".
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var chatClient = new FakeChatClient(FakeChatClient.ReasonThenStream("Ich überlege noch"));
+        var agent = CreateAgent(chatClient);
+
+        var events = await CollectAsync(agent.RunAsync(NewRequest("Denk nach"), cancellationToken), cancellationToken);
+
+        Assert.Contains(events, x => x is AstraAgentStatusChangedEvent { Status: AstraAgentRunStatus.Generating });
+        Assert.Empty(events.OfType<AstraAgentTextDeltaEvent>());
+    }
+
+    [Fact]
     public async Task ConversationContextIsKeptAcrossRuns()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -77,10 +109,36 @@ public sealed class AgentFrameworkAstraAgentContractTests
     }
 
     [Fact]
+    public async Task ProviderThatEndsSilentlyOnCancellationStillYieldsCancelled()
+    {
+        // Gemessen mit OllamaSharp 5.5.2: Bei Abbruch endet der Strom ohne OperationCanceledException.
+        // Der Adapter darf das nicht als Completed melden.
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var chatClient = new FakeChatClient(FakeChatClient.StreamThenEndSilentlyOnCancellation("Ein Teil"));
+        var agent = CreateAgent(chatClient);
+        using var userCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        var events = new List<AstraAgentEvent>();
+        await foreach (var item in agent.RunAsync(NewRequest("Erzähl etwas"), userCancellation.Token))
+        {
+            events.Add(item);
+            if (item is AstraAgentTextDeltaEvent)
+            {
+                await userCancellation.CancelAsync();
+            }
+        }
+
+        Assert.IsType<AstraAgentCancelledEvent>(events[^1]);
+        Assert.DoesNotContain(events, x => x is AstraAgentCompletedEvent);
+    }
+
+    [Fact]
     public async Task CancelledOrFailedTurnsDoNotBecomePartOfTheConversationContext()
     {
-        // Gemessen mit Microsoft.Agents.AI 1.28.0: Ein nicht abgeschlossener Wechsel wird nicht in die
-        // AgentSession übernommen. Die Oberfläche weist darauf hin; dieser Test meldet eine Änderung beim Update.
+        // Gemessen mit Microsoft.Agents.AI 1.28.0: Wirft der Provider wie bei IChatClient üblich eine Exception,
+        // wird der nicht abgeschlossene Wechsel nicht in die AgentSession übernommen. Für Ollama stellt
+        // Astra.Infrastructure dieses Verhalten sicher (CancellationConformingChatClient).
+        // Die Oberfläche weist darauf hin; dieser Test meldet eine Änderung beim Update.
         var cancellationToken = TestContext.Current.CancellationToken;
         var chatClient = new FakeChatClient(
             FakeChatClient.StreamThenWaitForCancellation("Teilantwort"),
@@ -250,6 +308,12 @@ public sealed class AgentFrameworkAstraAgentContractTests
 
         public static Behavior Throw(Exception exception) => _ => ThrowAsync(exception);
 
+        public static Behavior StreamThenEndSilentlyOnCancellation(string chunk) =>
+            cancellationToken => StreamThenEndSilentlyAsync(chunk, cancellationToken);
+
+        public static Behavior ReasonThenStream(string reasoning, params string[] chunks) =>
+            cancellationToken => ReasonThenStreamAsync(reasoning, chunks, cancellationToken);
+
         public Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,
@@ -277,6 +341,42 @@ public sealed class AgentFrameworkAstraAgentContractTests
             [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             var messageId = Guid.NewGuid().ToString("N");
+            foreach (var chunk in chunks)
+            {
+                await Task.Yield();
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return new ChatResponseUpdate(ChatRole.Assistant, chunk) { MessageId = messageId };
+            }
+        }
+
+        private static async IAsyncEnumerable<ChatResponseUpdate> StreamThenEndSilentlyAsync(
+            string chunk,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            yield return new ChatResponseUpdate(ChatRole.Assistant, chunk);
+
+            // Wie OllamaSharp: auf Cancellation warten, dann den Strom ohne Exception beenden.
+            var neverCompletes = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await neverCompletes.Task.WaitAsync(cancellationToken).ContinueWith(
+                _ => { },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
+
+        private static async IAsyncEnumerable<ChatResponseUpdate> ReasonThenStreamAsync(
+            string reasoning,
+            string[] chunks,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            var messageId = Guid.NewGuid().ToString("N");
+            foreach (var part in reasoning.Split(' '))
+            {
+                await Task.Yield();
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextReasoningContent(part + " ")]) { MessageId = messageId };
+            }
+
             foreach (var chunk in chunks)
             {
                 await Task.Yield();

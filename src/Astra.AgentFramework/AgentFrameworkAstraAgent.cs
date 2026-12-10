@@ -71,6 +71,7 @@ public sealed partial class AgentFrameworkAstraAgent : IAstraAgent
             while (terminal is null)
             {
                 string? text = null;
+                var isReasoning = false;
                 try
                 {
                     if (!await updates!.MoveNextAsync().ConfigureAwait(false))
@@ -79,6 +80,7 @@ public sealed partial class AgentFrameworkAstraAgent : IAstraAgent
                     }
 
                     text = updates.Current.Text;
+                    isReasoning = updates.Current.Contents.OfType<TextReasoningContent>().Any();
                 }
                 catch (Exception exception)
                 {
@@ -86,18 +88,17 @@ public sealed partial class AgentFrameworkAstraAgent : IAstraAgent
                     break;
                 }
 
-                if (string.IsNullOrEmpty(text))
-                {
-                    continue;
-                }
-
-                if (!generating)
+                // Denkphasen (z. B. qwen3) zählen schon als Generieren, ihr Text wird aber nicht als Antwort gezeigt.
+                if (!generating && (isReasoning || !string.IsNullOrEmpty(text)))
                 {
                     generating = true;
                     yield return Status(request, AstraAgentRunStatus.Generating);
                 }
 
-                yield return new AstraAgentTextDeltaEvent(request.OperationId, request.AgentRunId, Now(), providerCallId, text);
+                if (!string.IsNullOrEmpty(text))
+                {
+                    yield return new AstraAgentTextDeltaEvent(request.OperationId, request.AgentRunId, Now(), providerCallId, text);
+                }
             }
         }
         finally
@@ -106,6 +107,14 @@ public sealed partial class AgentFrameworkAstraAgent : IAstraAgent
             {
                 await updates.DisposeAsync().ConfigureAwait(false);
             }
+        }
+
+        // Manche Provider (gemessen: OllamaSharp 5.5.2) beenden den Strom bei Abbruch ohne Exception.
+        // Ein ausgelöstes Benutzer-Token bedeutet trotzdem Abbruch, nie Abschluss.
+        if (terminal is null && cancellationToken.IsCancellationRequested)
+        {
+            LogRunCancelled(logger, request.OperationId, request.AgentRunId);
+            terminal = new AstraAgentCancelledEvent(request.OperationId, request.AgentRunId, Now());
         }
 
         if (terminal is null)
