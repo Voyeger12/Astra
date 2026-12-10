@@ -21,7 +21,7 @@ public sealed partial class LayerBoundaryTests
         ["Astra.AgentFramework"] = ["Microsoft.Agents.AI"],
         ["Astra.Infrastructure"] = ["Microsoft.Extensions.Hosting", "OllamaSharp", "Serilog.Extensions.Hosting", "Serilog.Formatting.Compact", "Serilog.Sinks.File"],
         ["Astra.Tools"] = [],
-        ["Astra.Presentation"] = ["CommunityToolkit.Mvvm", "Markdig"],
+        ["Astra.Presentation"] = ["CommunityToolkit.Mvvm", "Markdig", "WpfMath"],
         ["Astra.Desktop"] = ["Microsoft.Extensions.Hosting", "Serilog.Extensions.Hosting"],
         ["Astra.AgentEvals"] = ["xunit.v3.mtp-v2"],
         ["Astra.AgentFramework.Tests"] = ["xunit.v3.mtp-v2"],

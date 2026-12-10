@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Astra.Application.Agents;
 using Astra.Application.Chat;
 using Astra.Application.Errors;
+using Astra.Application.Links;
 using Astra.Application.Providers;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -17,15 +18,25 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
 {
     private readonly LocalChatSession session;
     private readonly IAstraProviderStatusService providerStatusService;
+    private readonly ExternalLinkService linkService;
+    private readonly IUserConfirmation confirmation;
     private CancellationTokenSource? runCancellation;
 
-    public ChatViewModel(LocalChatSession session, IAstraProviderStatusService providerStatusService)
+    public ChatViewModel(
+        LocalChatSession session,
+        IAstraProviderStatusService providerStatusService,
+        ExternalLinkService linkService,
+        IUserConfirmation confirmation)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(providerStatusService);
+        ArgumentNullException.ThrowIfNull(linkService);
+        ArgumentNullException.ThrowIfNull(confirmation);
 
         this.session = session;
         this.providerStatusService = providerStatusService;
+        this.linkService = linkService;
+        this.confirmation = confirmation;
     }
 
     public static int MaximumInputLength => AstraAgentRequest.MaximumUserTextLength;
@@ -114,6 +125,26 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
 
         RunStatusText = "Wird abgebrochen …";
         runCancellation.Cancel();
+    }
+
+    /// <summary>
+    /// Öffnet einen Link aus einer Antwort erst nach ausdrücklicher Rückfrage mit vollständiger Adresse.
+    /// Verbotene Adressen werden ohne Rückfrage verworfen (<see cref="ExternalLinkPolicy"/>).
+    /// </summary>
+    [RelayCommand]
+    private void OpenLink(Uri? link)
+    {
+        if (!ExternalLinkPolicy.TryCreate(link?.OriginalString, out var allowed))
+        {
+            return;
+        }
+
+        var question = $"Diesen Link im Browser öffnen?{Environment.NewLine}{Environment.NewLine}{allowed.AbsoluteUri}"
+            + $"{Environment.NewLine}{Environment.NewLine}Der Link stammt aus einer Antwort des Modells. Öffne ihn nur, wenn du der Adresse vertraust.";
+        if (confirmation.Confirm("Link öffnen", question))
+        {
+            linkService.TryOpen(allowed.AbsoluteUri);
+        }
     }
 
     /// <summary>Bricht einen noch laufenden Lauf ab, wenn der Host beim Beenden das ViewModel freigibt.</summary>

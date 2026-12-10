@@ -63,6 +63,57 @@ public sealed class MarkdownDocumentBuilderTests
     });
 
     [Fact]
+    public void CodeBlocksWithKnownLanguageAreHighlightedWithoutChangingTheText() => OnSta(() =>
+    {
+        var document = MarkdownDocumentBuilder.Build("```csharp\nvar x = \"a\"; // c\n```");
+
+        var runs = Descendants(document).OfType<Run>().ToList();
+        Assert.Equal(CodeColors.Keyword, runs.Single(r => r.Text == "var").Foreground);
+        Assert.Equal(CodeColors.StringLiteral, runs.Single(r => r.Text == "\"a\"").Foreground);
+        Assert.Equal(CodeColors.Comment, runs.Single(r => r.Text == "// c").Foreground);
+        Assert.Equal("var x = \"a\"; // c", TextOf(document.Blocks.LastBlock));
+    });
+
+    [Fact]
+    public void DisplayFormulaIsTypesetAsVectorGraphic() => OnSta(() =>
+    {
+        var document = MarkdownDocumentBuilder.Build("$$\n\\frac{a}{b} + \\sqrt{x}\n$$");
+
+        var container = Assert.Single(document.Blocks.OfType<BlockUIContainer>());
+        var path = Assert.IsType<System.Windows.Shapes.Path>(container.Child);
+        Assert.False(path.Data.Bounds.IsEmpty);
+        Assert.Equal("\\frac{a}{b} + \\sqrt{x}", System.Windows.Automation.AutomationProperties.GetName(path));
+    });
+
+    [Fact]
+    public void InlineFormulaIsTypesetInsideTheSentence() => OnSta(() =>
+    {
+        var document = MarkdownDocumentBuilder.Build("Es gilt $x^2 + y^2$ immer.");
+
+        var container = Assert.Single(Descendants(document).OfType<InlineUIContainer>());
+        Assert.IsType<System.Windows.Shapes.Path>(container.Child);
+        Assert.StartsWith("Es gilt", TextOf(document).Trim(), StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void InvalidFormulaFallsBackToItsSourceText() => OnSta(() =>
+    {
+        var document = MarkdownDocumentBuilder.Build("$$\\frac{a$$");
+
+        Assert.DoesNotContain(document.Blocks, b => b is BlockUIContainer);
+        Assert.Contains("\\frac{a", TextOf(document), StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void DollarAmountsAreNotMistakenForFormulas() => OnSta(() =>
+    {
+        var document = MarkdownDocumentBuilder.Build("Das kostet 5 $ und 10 $.");
+
+        Assert.DoesNotContain(Descendants(document), i => i is InlineUIContainer);
+        Assert.Equal("Das kostet 5 $ und 10 $.", TextOf(document).Trim());
+    });
+
+    [Fact]
     public void TableBecomesWpfTableWithHeaderRow() => OnSta(() =>
     {
         var document = MarkdownDocumentBuilder.Build("| Planet | Monde |\n|---|---|\n| Mars | 2 |\n| Saturn | 146 |");
@@ -96,6 +147,46 @@ public sealed class MarkdownDocumentBuilderTests
         Assert.Equal(TextDecorations.Underline, link.TextDecorations);
         Assert.Equal("https://example.com/doku", link.ToolTip);
         Assert.Contains("https://example.org", TextOf(document), StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void AllowedLinksAreClickableOnlyThroughTheGivenCommand() => OnSta(() =>
+    {
+        var command = new RecordingCommand();
+        var document = MarkdownDocumentBuilder.Build("Siehe [Doku](https://example.com/doku) und <https://example.org>.", command);
+
+        var links = Descendants(document).OfType<Hyperlink>().ToList();
+        Assert.Equal(2, links.Count);
+        Assert.All(links, link => Assert.Same(command, link.Command));
+        Assert.All(links, link => Assert.Null(link.NavigateUri));
+        Assert.Equal(new Uri("https://example.com/doku"), links[0].CommandParameter);
+        Assert.Equal("Doku", TextOf(links[0]));
+        Assert.Equal(new Uri("https://example.org"), links[1].CommandParameter);
+    });
+
+    [Fact]
+    public void ClickingAnAllowedLinkExecutesTheCommandWithItsUri() => OnSta(() =>
+    {
+        var command = new RecordingCommand();
+        var document = MarkdownDocumentBuilder.Build("[Doku](https://example.com/doku)", command);
+        var link = Descendants(document).OfType<Hyperlink>().Single();
+
+        var peer = System.Windows.Automation.Peers.ContentElementAutomationPeer.CreatePeerForElement(link);
+        var invoke = (System.Windows.Automation.Provider.IInvokeProvider)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke);
+        invoke.Invoke();
+
+        Assert.Equal(new Uri("https://example.com/doku"), Assert.Single(command.Executed));
+    });
+
+    [Theory]
+    [InlineData("[Klick](javascript:alert(1))")]
+    [InlineData("[Rechner](file:///C:/Windows/System32/calc.exe)")]
+    [InlineData("[Einstellungen](ms-settings:privacy)")]
+    public void ForbiddenLinksStayNotClickableEvenWithCommand(string markdown) => OnSta(() =>
+    {
+        var document = MarkdownDocumentBuilder.Build(markdown, new RecordingCommand());
+
+        Assert.DoesNotContain(Descendants(document), i => i is Hyperlink);
     });
 
     [Fact]
@@ -152,6 +243,21 @@ public sealed class MarkdownDocumentBuilderTests
                 yield return descendant;
             }
         }
+    }
+
+    private sealed class RecordingCommand : System.Windows.Input.ICommand
+    {
+        public event EventHandler? CanExecuteChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public bool CanExecute(object? parameter) => true;
+
+        public List<object?> Executed { get; } = [];
+
+        public void Execute(object? parameter) => Executed.Add(parameter);
     }
 
     private static void OnSta(Action test)

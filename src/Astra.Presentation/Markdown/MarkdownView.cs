@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -20,12 +21,22 @@ public sealed class MarkdownView : RichTextBox
         typeof(MarkdownView),
         new PropertyMetadata(string.Empty, OnMarkdownChanged));
 
+    /// <summary>Befehl für erlaubte Links (mit <see cref="System.Uri"/> als Parameter). Ohne Befehl sind Links nicht anklickbar.</summary>
+    public static readonly DependencyProperty OpenLinkCommandProperty = DependencyProperty.Register(
+        nameof(OpenLinkCommand),
+        typeof(ICommand),
+        typeof(MarkdownView),
+        new PropertyMetadata(null, OnMarkdownChanged));
+
     private bool renderPending;
 
     public MarkdownView()
     {
         IsReadOnly = true;
         IsReadOnlyCaretVisible = false;
+
+        // Nur so reagieren Hyperlinks im Dokument auf Klicks. Sie navigieren nie selbst, sondern rufen OpenLinkCommand.
+        IsDocumentEnabled = true;
         BorderThickness = new Thickness(0);
         Background = Brushes.Transparent;
         Padding = new Thickness(0);
@@ -37,6 +48,12 @@ public sealed class MarkdownView : RichTextBox
     {
         get => (string)GetValue(MarkdownProperty);
         set => SetValue(MarkdownProperty, value);
+    }
+
+    public ICommand? OpenLinkCommand
+    {
+        get => (ICommand?)GetValue(OpenLinkCommandProperty);
+        set => SetValue(OpenLinkCommandProperty, value);
     }
 
     private static void OnMarkdownChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
@@ -54,6 +71,6 @@ public sealed class MarkdownView : RichTextBox
     private void Render()
     {
         renderPending = false;
-        Document = MarkdownDocumentBuilder.Build(Markdown ?? string.Empty);
+        Document = MarkdownDocumentBuilder.Build(Markdown ?? string.Empty, OpenLinkCommand);
     }
 }
