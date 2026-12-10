@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using Astra.Application.Agents;
 using Astra.Application.Chat;
 using Astra.Application.Errors;
+using Astra.Application.Links;
 using Astra.Application.Observability;
 using Astra.Application.Providers;
 using Astra.Presentation.Chat;
@@ -79,7 +80,7 @@ public sealed class ChatViewModelTests
     {
         var agent = new TestAgent(TestAgent.ProviderUnavailable());
         var status = new TestStatusService(AstraProviderState.ServiceUnavailable);
-        using var viewModel = new ChatViewModel(new LocalChatSession(agent), status);
+        using var viewModel = NewViewModel(new LocalChatSession(agent), status);
         viewModel.Input = "Bist du da?";
 
         await viewModel.SendCommand.ExecuteAsync(null);
@@ -97,7 +98,7 @@ public sealed class ChatViewModelTests
     [Fact]
     public async Task StatusLineShowsAvailableProviderAndModel()
     {
-        using var viewModel = new ChatViewModel(new LocalChatSession(new TestAgent()), new TestStatusService(AstraProviderState.Available));
+        using var viewModel = NewViewModel(new LocalChatSession(new TestAgent()), new TestStatusService(AstraProviderState.Available));
 
         await viewModel.RefreshStatusCommand.ExecuteAsync(null);
 
@@ -109,7 +110,7 @@ public sealed class ChatViewModelTests
     [Fact]
     public async Task StatusLineShowsMissingModelWithHint()
     {
-        using var viewModel = new ChatViewModel(new LocalChatSession(new TestAgent()), new TestStatusService(AstraProviderState.ModelUnavailable));
+        using var viewModel = NewViewModel(new LocalChatSession(new TestAgent()), new TestStatusService(AstraProviderState.ModelUnavailable));
 
         await viewModel.RefreshStatusCommand.ExecuteAsync(null);
 
@@ -117,8 +118,99 @@ public sealed class ChatViewModelTests
         Assert.Contains("ollama pull qwen3:4b", viewModel.ProviderStatusText, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void OpeningALinkAsksFirstAndOpensOnlyAfterConfirmation()
+    {
+        var launcher = new RecordingLauncher();
+        var confirmation = new ScriptedConfirmation(answer: true);
+        using var viewModel = NewViewModel(new LocalChatSession(new TestAgent()), new TestStatusService(AstraProviderState.Available), launcher, confirmation);
+        var link = new Uri("https://learn.microsoft.com/dotnet/");
+
+        viewModel.OpenLinkCommand.Execute(link);
+
+        Assert.Contains(link.AbsoluteUri, Assert.Single(confirmation.Questions), StringComparison.Ordinal);
+        Assert.Equal(link, Assert.Single(launcher.Opened));
+    }
+
+    [Fact]
+    public void DecliningTheConfirmationOpensNothing()
+    {
+        var launcher = new RecordingLauncher();
+        using var viewModel = NewViewModel(new LocalChatSession(new TestAgent()), new TestStatusService(AstraProviderState.Available), launcher, new ScriptedConfirmation(answer: false));
+
+        viewModel.OpenLinkCommand.Execute(new Uri("https://example.com/"));
+
+        Assert.Empty(launcher.Opened);
+    }
+
+    [Fact]
+    public void ForbiddenLinkIsRejectedWithoutAskingOrOpening()
+    {
+        var launcher = new RecordingLauncher();
+        var confirmation = new ScriptedConfirmation(answer: true);
+        using var viewModel = NewViewModel(new LocalChatSession(new TestAgent()), new TestStatusService(AstraProviderState.Available), launcher, confirmation);
+
+        viewModel.OpenLinkCommand.Execute(new Uri("file:///C:/Windows/System32/calc.exe"));
+
+        Assert.Empty(confirmation.Questions);
+        Assert.Empty(launcher.Opened);
+    }
+
+    [Fact]
+    public void ClickingARenderedLinkReachesTheConfirmation()
+    {
+        var confirmation = new ScriptedConfirmation(answer: false);
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var viewModel = NewViewModel(new LocalChatSession(new TestAgent()), new TestStatusService(AstraProviderState.Available), confirmation: confirmation);
+                var document = Astra.Presentation.Markdown.MarkdownDocumentBuilder.Build("[Doku](https://example.com/doku)", viewModel.OpenLinkCommand);
+                var link = System.Windows.LogicalTreeHelper.GetChildren(document.Blocks.FirstBlock).OfType<System.Windows.Documents.Hyperlink>().Single();
+                var peer = System.Windows.Automation.Peers.ContentElementAutomationPeer.CreatePeerForElement(link);
+                ((System.Windows.Automation.Provider.IInvokeProvider)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke)).Invoke();
+            }
+            catch (Exception exception)
+            {
+                failure = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception);
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        failure?.Throw();
+
+        Assert.Single(confirmation.Questions);
+    }
+
     private static ChatViewModel CreateViewModel(TestAgent agent) =>
-        new(new LocalChatSession(agent), new TestStatusService(AstraProviderState.Available));
+        NewViewModel(new LocalChatSession(agent), new TestStatusService(AstraProviderState.Available));
+
+    private static ChatViewModel NewViewModel(
+        LocalChatSession session,
+        IAstraProviderStatusService status,
+        RecordingLauncher? launcher = null,
+        ScriptedConfirmation? confirmation = null) =>
+        new(session, status, new ExternalLinkService(launcher ?? new RecordingLauncher()), confirmation ?? new ScriptedConfirmation(answer: false));
+
+    private sealed class RecordingLauncher : IExternalLinkLauncher
+    {
+        public List<Uri> Opened { get; } = [];
+
+        public void Open(Uri uri) => Opened.Add(uri);
+    }
+
+    private sealed class ScriptedConfirmation(bool answer) : IUserConfirmation
+    {
+        public List<string> Questions { get; } = [];
+
+        public bool Confirm(string title, string message)
+        {
+            Questions.Add(message);
+            return answer;
+        }
+    }
 
     private sealed class TestStatusService(AstraProviderState state) : IAstraProviderStatusService
     {

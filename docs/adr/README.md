@@ -24,3 +24,4 @@ ADRs dokumentieren tragende Entscheidungen, ihren Kontext und ihre Folgen. Akzep
 - [ADR-011: Test-first und Contract Testing](0011-test-first-and-contract-testing.md)
 - [ADR-012: Präsentation und Composition Root trennen](0012-separate-presentation-and-composition-root.md)
 - [ADR-013: First Local Chat als erster vertikaler Slice](0013-first-local-chat.md)
+- [ADR-014: Markdown-Darstellung mit Markdig und eigenem FlowDocument-Renderer](0014-markdown-rendering.md)

@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Astra.AgentFramework;
 using Astra.Application.Chat;
+using Astra.Infrastructure.Links;
 using Astra.Infrastructure.Observability;
 using Astra.Infrastructure.Ollama;
 using Astra.Presentation;
@@ -37,6 +38,8 @@ public partial class App : System.Windows.Application
             builder.Services.AddSingleton(TimeProvider.System);
             builder.Services.AddAstraAgent();
             builder.Services.AddSingleton<LocalChatSession>();
+            builder.Services.AddAstraExternalLinks();
+            builder.Services.AddSingleton<IUserConfirmation, MessageBoxUserConfirmation>();
             builder.Services.AddSingleton<ChatViewModel>();
             builder.Services.AddSingleton<MainWindow>();
             host = builder.Build();

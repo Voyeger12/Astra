@@ -13,12 +13,14 @@ Abgesichert ist das durch:
 - Application-Tests: Streaming, Abbruch, nur ein Lauf gleichzeitig, Fehlerfall
 - Agent Contract Tests mit Fake-`IChatClient` und echtem Agent Framework: Reihenfolge, Denkphase, Multi-Turn-Kontext, Abbruch auch bei still endendem Datenstrom, nicht erreichbarer Dienst, fehlendes Modell, Timeout, unbekannte Fehler
 - Infrastructure-Tests der Ollama-Anbindung ohne Netzwerk
-- ViewModel-Tests ohne Fenster
+- ViewModel-Tests ohne Fenster sowie Tests für Markdown-Renderer, Syntaxhervorhebung, Formeln und Linkregeln
 - Architekturtests für Projektverweise, erlaubte NuGet-Pakete und verbotene Namespaces je Schicht
 
 Zusätzlich gibt es [Agent Evals](docs/AGENT-EVALS.md) gegen das echte Modell: Konversation, Kontext, Abbruch, abgebrochene Fragen nicht im Kontext und fehlendes Modell. Sie laufen lokal über `./scripts/evals.ps1`, nicht in der CI.
 
-Noch nicht vorhanden: Persistenz der Gespräche (SQLite), Gedächtnis, Tools und Freigaben sowie Markdown-Darstellung (Modellantworten erscheinen als Rohtext). Die CI prüft ausschließlich deterministisch.
+Antworten von Astra werden als Markdown dargestellt ([ADR-014](docs/adr/0014-markdown-rendering.md)): Überschriften, Listen, Hervorhebungen, Tabellen, Formeln (LaTeX, lokal gesetzt) und Codeblöcke mit Syntaxhervorhebung. Aus Sicherheitsgründen lädt Astra keine Bilder und führt kein HTML aus. Links öffnen sich nur nach Rückfrage und nur für `http`/`https`.
+
+Noch nicht vorhanden: Persistenz der Gespräche (SQLite), Gedächtnis sowie Tools und Freigaben. Die CI prüft ausschließlich deterministisch.
 
 ## Loslegen
 
