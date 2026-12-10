@@ -1,3 +1,4 @@
+using System.Net;
 using System.Runtime.CompilerServices;
 using Astra.Application.Agents;
 using Astra.Application.Errors;
@@ -135,13 +136,20 @@ public sealed partial class AgentFrameworkAstraAgent : IAstraAgent
                 isRetryable: true,
                 request.OperationId,
                 "Prüfe, ob Ollama gestartet ist, und versuche es erneut."),
+            HttpRequestException { StatusCode: HttpStatusCode.NotFound } => new AstraError(
+                AstraErrorCode.AgentModelNotFound,
+                AstraErrorCategory.NotFound,
+                "Das eingestellte Modell ist im lokalen KI-Dienst nicht installiert.",
+                isRetryable: true,
+                request.OperationId,
+                "Installiere es mit \"ollama pull <modell>\". Die Statuszeile zeigt den Modellnamen."),
             HttpRequestException => new AstraError(
                 AstraErrorCode.AgentProviderFailure,
                 AstraErrorCategory.ProviderFailure,
                 "Der lokale KI-Dienst hat die Anfrage mit einem Fehler beantwortet.",
                 isRetryable: true,
                 request.OperationId,
-                "Prüfe, ob das eingestellte Modell in Ollama installiert ist."),
+                "Versuche es erneut. Bleibt der Fehler, hilft das Ollama-Log bei der Diagnose."),
             OperationCanceledException { InnerException: TimeoutException } => new AstraError(
                 AstraErrorCode.AgentTimeout,
                 AstraErrorCategory.Timeout,

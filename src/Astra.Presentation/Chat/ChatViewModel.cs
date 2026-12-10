@@ -142,16 +142,22 @@ public sealed partial class ChatViewModel : ObservableObject, IDisposable
                 answer.AppendText(delta.Delta);
                 break;
             case AstraAgentCancelledEvent:
-                answer.Note = "Abgebrochen.";
+                answer.Note = $"Abgebrochen. {NotInContextHint}";
                 break;
             case AstraAgentFailedEvent failure:
-                answer.Note = Describe(failure.Error, includeCodes: true);
+                answer.Note = $"{Describe(failure.Error, includeCodes: true)}{Environment.NewLine}{NotInContextHint}";
                 break;
             case AstraAgentCompletedEvent when answer.Text.Length == 0:
                 answer.Note = "Das Modell hat keine Antwort geliefert.";
                 break;
         }
     }
+
+    /// <summary>
+    /// Nicht abgeschlossene Wechsel übernimmt der Agent nicht in den Gesprächsverlauf
+    /// (abgesichert durch einen Agent Contract Test). Die Oberfläche sagt das offen.
+    /// </summary>
+    private const string NotInContextHint = "Diese Frage ist nicht Teil des Gesprächsverlaufs.";
 
     private static string Describe(AstraError error, bool includeCodes)
     {

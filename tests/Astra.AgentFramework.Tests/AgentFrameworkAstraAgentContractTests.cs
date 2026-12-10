@@ -77,6 +77,37 @@ public sealed class AgentFrameworkAstraAgentContractTests
     }
 
     [Fact]
+    public async Task CancelledOrFailedTurnsDoNotBecomePartOfTheConversationContext()
+    {
+        // Gemessen mit Microsoft.Agents.AI 1.28.0: Ein nicht abgeschlossener Wechsel wird nicht in die
+        // AgentSession übernommen. Die Oberfläche weist darauf hin; dieser Test meldet eine Änderung beim Update.
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var chatClient = new FakeChatClient(
+            FakeChatClient.StreamThenWaitForCancellation("Teilantwort"),
+            FakeChatClient.Throw(new HttpRequestException("connection refused")),
+            FakeChatClient.Stream("Antwort"));
+        var agent = CreateAgent(chatClient);
+
+        using (var userCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        {
+            await foreach (var item in agent.RunAsync(NewRequest("Abgebrochene Frage"), userCancellation.Token))
+            {
+                if (item is AstraAgentTextDeltaEvent)
+                {
+                    await userCancellation.CancelAsync();
+                }
+            }
+        }
+
+        await CollectAsync(agent.RunAsync(NewRequest("Fehlgeschlagene Frage"), cancellationToken), cancellationToken);
+        await CollectAsync(agent.RunAsync(NewRequest("Neue Frage"), cancellationToken), cancellationToken);
+
+        var lastCall = chatClient.ReceivedCalls[^1];
+        Assert.Equal("Neue Frage", Assert.Single(lastCall, m => m.Role == ChatRole.User).Text);
+        Assert.DoesNotContain(lastCall, m => m.Role == ChatRole.Assistant);
+    }
+
+    [Fact]
     public async Task UnreachableOllamaBecomesSafeProviderUnavailableFailure()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -104,7 +135,7 @@ public sealed class AgentFrameworkAstraAgentContractTests
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var chatClient = new FakeChatClient(FakeChatClient.Throw(
-            new HttpRequestException("Not Found", inner: null, HttpStatusCode.NotFound)));
+            new HttpRequestException("Internal Server Error", inner: null, HttpStatusCode.InternalServerError)));
         var agent = CreateAgent(chatClient);
 
         var events = await CollectAsync(agent.RunAsync(NewRequest("Hallo?"), cancellationToken), cancellationToken);
@@ -112,6 +143,24 @@ public sealed class AgentFrameworkAstraAgentContractTests
         var failure = Assert.IsType<AstraAgentFailedEvent>(events[^1]);
         Assert.Equal(AstraErrorCode.AgentProviderFailure, failure.Error.Code);
         Assert.Equal(AstraErrorCategory.ProviderFailure, failure.Error.Category);
+    }
+
+    [Fact]
+    public async Task MissingModelIsReportedAsModelNotFound()
+    {
+        // Gemessen mit Ollama 0.40.21 und OllamaSharp 5.5.2: ein nicht installiertes Modell liefert
+        // beim Chat eine HttpRequestException mit Status 404, keinen eigenen Exceptiontyp.
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var chatClient = new FakeChatClient(FakeChatClient.Throw(
+            new HttpRequestException("Response status code does not indicate success: 404 (Not Found).", inner: null, HttpStatusCode.NotFound)));
+        var agent = CreateAgent(chatClient);
+
+        var events = await CollectAsync(agent.RunAsync(NewRequest("Hallo?"), cancellationToken), cancellationToken);
+
+        var failure = Assert.IsType<AstraAgentFailedEvent>(events[^1]);
+        Assert.Equal(AstraErrorCode.AgentModelNotFound, failure.Error.Code);
+        Assert.Equal(AstraErrorCategory.NotFound, failure.Error.Category);
+        Assert.Contains("ollama pull", failure.Error.SuggestedAction, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -23,7 +23,17 @@
                    IsReadOnly="True"
                    BorderThickness="0"
                    Background="Transparent"
-                   TextWrapping="Wrap" />
+                   TextWrapping="Wrap">
+            <TextBox.Style>
+              <Style TargetType="TextBox">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Text}" Value="">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBox.Style>
+          </TextBox>
           <TextBlock Text="…"
                      Foreground="#868E96"
                      Visibility="{Binding IsPending, Converter={StaticResource BoolToVisibility}}" />
