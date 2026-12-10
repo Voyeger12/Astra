@@ -14,10 +14,6 @@ public static class AstraOllamaExtensions
     /// Der Chat-Client ist in <see cref="CancellationConformingChatClient"/> eingewickelt, damit ein Abbruch
     /// immer als <see cref="OperationCanceledException"/> ankommt.
     /// </summary>
-    /// <remarks>
-    /// Der Container gibt Wrapper und <see cref="OllamaApiClient"/> beim Beenden frei; der innere Client wird
-    /// dabei zweimal freigegeben. Das ist unkritisch, weil das Freigeben des internen HttpClient idempotent ist.
-    /// </remarks>
     public static IHostApplicationBuilder AddAstraOllama(this IHostApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

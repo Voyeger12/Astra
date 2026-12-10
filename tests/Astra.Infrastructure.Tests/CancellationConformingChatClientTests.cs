@@ -42,6 +42,28 @@ public sealed class CancellationConformingChatClientTests
         Assert.Equal(["Hal", "lo"], received);
     }
 
+    [Fact]
+    public void DisposingTheWrapperLeavesTheInnerClientToItsOwner()
+    {
+        // Den inneren OllamaApiClient gibt der DI-Container frei. Der Wrapper darf ihn nicht ein zweites Mal freigeben.
+        var inner = new SilentOnCancelChatClient("x");
+        var client = new CancellationConformingChatClient(inner);
+
+        client.Dispose();
+
+        Assert.Equal(0, inner.DisposeCalls);
+    }
+
+    [Fact]
+    public void GetServiceReachesTheInnerClient()
+    {
+        var inner = new SilentOnCancelChatClient("x");
+        using var client = new CancellationConformingChatClient(inner);
+
+        Assert.Same(inner, client.GetService(typeof(SilentOnCancelChatClient)));
+        Assert.Same(client, client.GetService(typeof(CancellationConformingChatClient)));
+    }
+
     /// <summary>
     /// Verhält sich wie OllamaSharp 5.5.2 (gegen Ollama 0.40.21 gemessen): Nach Cancellation endet
     /// der Strom ohne Exception. Ohne Wartepunkt liefert er die angegebenen Teile und endet normal.
@@ -54,11 +76,12 @@ public sealed class CancellationConformingChatClientTests
         public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
             chunks.Length == 0 ? PartThenSilentEndAsync(cancellationToken) : ChunksAsync(chunks);
 
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public int DisposeCalls { get; private set; }
 
-        public void Dispose()
-        {
-        }
+        public object? GetService(Type serviceType, object? serviceKey = null) =>
+            serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
+
+        public void Dispose() => DisposeCalls++;
 
         private static async IAsyncEnumerable<ChatResponseUpdate> ChunksAsync(string[] chunks)
         {
