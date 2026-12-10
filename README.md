@@ -16,7 +16,9 @@ Abgesichert ist das durch:
 - ViewModel-Tests ohne Fenster
 - Architekturtests für Projektverweise, erlaubte NuGet-Pakete und verbotene Namespaces je Schicht
 
-Noch nicht vorhanden: Persistenz der Gespräche (SQLite), Gedächtnis, Tools und Freigaben, Markdown-Darstellung (Modellantworten erscheinen als Rohtext) und automatisierte Evals gegen ein echtes Modell. Die CI prüft ausschließlich deterministisch.
+Zusätzlich gibt es [Agent Evals](docs/AGENT-EVALS.md) gegen das echte Modell: Konversation, Kontext, Abbruch, abgebrochene Fragen nicht im Kontext und fehlendes Modell. Sie laufen lokal über `./scripts/evals.ps1`, nicht in der CI.
+
+Noch nicht vorhanden: Persistenz der Gespräche (SQLite), Gedächtnis, Tools und Freigaben sowie Markdown-Darstellung (Modellantworten erscheinen als Rohtext). Die CI prüft ausschließlich deterministisch.
 
 ## Loslegen
 
@@ -112,6 +114,7 @@ Die Regeln gelten für Menschen, Copilot, Coding-Agenten und automatisierte Änd
 - [Technische Entwicklungsstandards](docs/DEVELOPMENT.md)
 - [Verbindliche Architekturregeln](docs/ARCHITECTURE_RULES.md)
 - [Teststrategie](docs/TEST-STRATEGY.md)
+- [Agent Evals](docs/AGENT-EVALS.md)
 - [Logging und Observability](docs/LOGGING-AND-OBSERVABILITY.md)
 - [Fehlerbehandlung](docs/ERROR-HANDLING.md)
 
