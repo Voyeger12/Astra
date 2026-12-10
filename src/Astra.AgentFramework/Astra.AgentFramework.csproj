@@ -6,4 +6,7 @@
     <ProjectReference Include="../Astra.Application/Astra.Application.csproj" />
     <ProjectReference Include="../Astra.Domain/Astra.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Agents.AI" />
+  </ItemGroup>
 </Project>
