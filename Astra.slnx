@@ -13,5 +13,6 @@
     <Project Path="tests/Astra.Application.Tests/Astra.Application.Tests.csproj" />
     <Project Path="tests/Astra.Architecture.Tests/Astra.Architecture.Tests.csproj" />
     <Project Path="tests/Astra.Infrastructure.Tests/Astra.Infrastructure.Tests.csproj" />
+    <Project Path="tests/Astra.Presentation.Tests/Astra.Presentation.Tests.csproj" />
   </Folder>
 </Solution>
