@@ -23,6 +23,7 @@ public sealed partial class LayerBoundaryTests
         ["Astra.Tools"] = [],
         ["Astra.Presentation"] = ["CommunityToolkit.Mvvm"],
         ["Astra.Desktop"] = ["Microsoft.Extensions.Hosting", "Serilog.Extensions.Hosting"],
+        ["Astra.AgentEvals"] = ["xunit.v3.mtp-v2"],
         ["Astra.AgentFramework.Tests"] = ["xunit.v3.mtp-v2"],
         ["Astra.Application.Tests"] = ["xunit.v3.mtp-v2"],
         ["Astra.Architecture.Tests"] = ["xunit.v3.mtp-v2"],
