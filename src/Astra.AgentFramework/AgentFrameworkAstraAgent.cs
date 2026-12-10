@@ -138,6 +138,14 @@ public sealed partial class AgentFrameworkAstraAgent : IAstraAgent
 
         var error = exception switch
         {
+            // Der Provider kennt den Fehler bereits als sicheren Astra-Fehler: nur die Lauf-ID ergänzen.
+            AstraErrorException { Error: var known } => new AstraError(
+                known.Code,
+                known.Category,
+                known.Message,
+                known.IsRetryable,
+                request.OperationId,
+                known.SuggestedAction),
             HttpRequestException { StatusCode: null } => new AstraError(
                 AstraErrorCode.AgentProviderUnavailable,
                 AstraErrorCategory.Unavailable,

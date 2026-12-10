@@ -56,7 +56,7 @@ public partial class App : System.Windows.Application
 
             // Sichere Meldung ohne Exceptiondetails (docs/ERROR-HANDLING.md); die Ursache steht im Log.
             MessageBox.Show(
-                "Astra konnte nicht gestartet werden. Häufige Ursache ist eine ungültige Einstellung unter Astra:Ollama."
+                "Astra konnte nicht gestartet werden."
                 + Environment.NewLine + Environment.NewLine
                 + @"Details stehen im Diagnose-Log unter %LOCALAPPDATA%\Astra\logs.",
                 "Astra",

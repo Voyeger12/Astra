@@ -238,6 +238,31 @@ public sealed class AgentFrameworkAstraAgentContractTests
     }
 
     [Fact]
+    public async Task SafeErrorFromProviderIsPassedThroughWithRunOperationId()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var providerError = new AstraError(
+            AstraErrorCode.OllamaConfigurationInvalid,
+            AstraErrorCategory.Validation,
+            "Die Ollama-Einstellungen sind ungültig.",
+            isRetryable: false,
+            suggestedAction: "Prüfe Astra:Ollama:Endpoint.");
+        var chatClient = new FakeChatClient(FakeChatClient.Throw(new AstraErrorException(providerError)));
+        var agent = CreateAgent(chatClient);
+        var request = NewRequest("Hallo?");
+
+        var events = await CollectAsync(agent.RunAsync(request, cancellationToken), cancellationToken);
+
+        var failure = Assert.IsType<AstraAgentFailedEvent>(events[^1]);
+        Assert.Equal(AstraErrorCode.OllamaConfigurationInvalid, failure.Error.Code);
+        Assert.Equal(AstraErrorCategory.Validation, failure.Error.Category);
+        Assert.Equal(providerError.Message, failure.Error.Message);
+        Assert.Equal(providerError.SuggestedAction, failure.Error.SuggestedAction);
+        Assert.False(failure.Error.IsRetryable);
+        Assert.Equal(request.OperationId, failure.Error.OperationId);
+    }
+
+    [Fact]
     public async Task UnknownExceptionStaysUnexpected()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
