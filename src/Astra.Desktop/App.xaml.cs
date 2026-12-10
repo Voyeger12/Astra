@@ -53,6 +53,15 @@ public partial class App : System.Windows.Application
         catch (Exception exception)
         {
             Log.Fatal(exception, "Astra application host failed during startup");
+
+            // Sichere Meldung ohne Exceptiondetails (docs/ERROR-HANDLING.md); die Ursache steht im Log.
+            MessageBox.Show(
+                "Astra konnte nicht gestartet werden. Häufige Ursache ist eine ungültige Einstellung unter Astra:Ollama."
+                + Environment.NewLine + Environment.NewLine
+                + @"Details stehen im Diagnose-Log unter %LOCALAPPDATA%\Astra\logs.",
+                "Astra",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
             Shutdown(-1);
         }
     }
